@@ -65,7 +65,7 @@ function activate(context) {
 
   context.subscriptions.push(vscode.commands.registerCommand('maquinario.aprovar', (item) => {
     const r = raiz(); if (!r || !item) return;
-    cp.execFile('bash', ['conector/maquinario.sh', 'aprovar', item.id], { cwd: r }, (err, so, se) => {
+    cp.execFile('bash', ['.maquinario/conector/maquinario.sh', 'aprovar', item.id], { cwd: r }, (err, so, se) => {
       if (err) vscode.window.showErrorMessage('maquinario: ' + (se || err.message));
       else vscode.window.showInformationMessage('aprovado: ' + item.id);
       provider.refresh();
@@ -76,7 +76,7 @@ function activate(context) {
     const r = raiz(); if (!r) return;
     const term = vscode.window.createTerminal({ name: 'Maquinario', cwd: r });
     term.show(true);
-    term.sendText('./conector/maquinario.sh executar');
+    term.sendText('./.maquinario/conector/maquinario.sh executar');
   }));
 
   context.subscriptions.push(vscode.commands.registerCommand('maquinario.enviarSelecao', async () => {
@@ -89,7 +89,7 @@ function activate(context) {
     fs.mkdirSync(path.join(r, 'sandbox'), { recursive: true });
     const tmp = path.join(r, 'sandbox', '.envio-' + Date.now() + '.sh');
     fs.writeFileSync(tmp, texto, 'utf8');
-    cp.execFile('bash', ['conector/maquinario.sh', 'registrar', tmp, desc], { cwd: r }, (err, so, se) => {
+    cp.execFile('bash', ['.maquinario/conector/maquinario.sh', 'registrar', tmp, desc], { cwd: r }, (err, so, se) => {
       try { fs.unlinkSync(tmp); } catch {}
       if (err) vscode.window.showErrorMessage('maquinario: ' + (se || err.message));
       else vscode.window.showInformationMessage('pedido criado: ' + String(so).trim());
@@ -105,7 +105,7 @@ function activate(context) {
     fs.mkdirSync(path.join(r, 'sandbox'), { recursive: true });
     const tmp = path.join(r, 'sandbox', '.envio-' + Date.now() + '.sh');
     fs.writeFileSync(tmp, texto, 'utf8');
-    cp.execFile('bash', ['conector/maquinario.sh', 'registrar', tmp, desc], { cwd: r }, (err, so, se) => {
+    cp.execFile('bash', ['.maquinario/conector/maquinario.sh', 'registrar', tmp, desc], { cwd: r }, (err, so, se) => {
       try { fs.unlinkSync(tmp); } catch {}
       if (err) vscode.window.showErrorMessage('maquinario: ' + (se || err.message));
       else vscode.window.showInformationMessage('pedido criado: ' + String(so).trim());

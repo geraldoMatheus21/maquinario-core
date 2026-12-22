@@ -3,11 +3,19 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const RAIZ = path.resolve(__dirname, '..');
+function acharRaiz() {
+  if (process.env.MAQUINARIO_RAIZ) return process.env.MAQUINARIO_RAIZ;
+  try {
+    const sp = execFileSync('git', ['-C', __dirname, 'rev-parse', '--show-superproject-working-tree'], { encoding: 'utf8' }).trim();
+    if (sp) return sp;
+  } catch {}
+  return path.resolve(__dirname, '../..');
+}
+const RAIZ = acharRaiz();
 const PORTA = Number(process.env.PORT || 3000);
 
 const TOKEN = process.env.CONECTOR_TOKEN || '';

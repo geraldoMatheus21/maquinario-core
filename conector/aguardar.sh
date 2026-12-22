@@ -2,7 +2,10 @@
 # aguardar.sh — vigia: puxa aprovacoes do GitHub e executa sozinho
 set -uo pipefail
 
-RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+_MAQDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RAIZ="${MAQUINARIO_RAIZ:-}"
+if [[ -z "$RAIZ" ]]; then RAIZ="$(git -C "$_MAQDIR" rev-parse --show-superproject-working-tree 2>/dev/null || true)"; fi
+if [[ -z "$RAIZ" ]]; then RAIZ="$(cd "$_MAQDIR/../.." && pwd)"; fi
 INTERVALO="${MAQUINARIO_INTERVALO:-20}"
 
 echo "[aguardar] vigia iniciado — intervalo ${INTERVALO}s (Ctrl+C para sair)"

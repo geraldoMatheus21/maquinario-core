@@ -6,7 +6,9 @@ Uso: .\conector\maquinario.ps1 <comando> [args]
 
 $ErrorActionPreference = 'Stop'
 
-$Raiz       = Split-Path -Parent $PSScriptRoot
+$Raiz = $env:MAQUINARIO_RAIZ
+if (-not $Raiz) { try { $Raiz = (git -C $PSScriptRoot rev-parse --show-superproject-working-tree 2>$null).Trim() } catch { $Raiz = $null } }
+if (-not $Raiz) { $Raiz = Split-Path -Parent (Split-Path -Parent $PSScriptRoot) }
 $Fila       = Join-Path $Raiz 'fila'
 $Aprovacoes = Join-Path $Raiz 'aprovacoes'
 $Resultados = Join-Path $Raiz 'resultados'
@@ -71,6 +73,19 @@ function Guardiao([string]$arquivo) {
   $texto = Get-Content -LiteralPath $arquivo -Raw -Encoding UTF8
   foreach ($p in $Guardas) { if ($texto -match $p) { return $p } }
   return $null
+}
+
+function Cmd-Init {
+  foreach ($d in 'fila','aprovacoes','resultados','scripts','sandbox','logs') {
+    $p = Join-Path $Raiz $d
+    New-Item -ItemType Directory -Path $p -Force | Out-Null
+    $gk = Join-Path $p '.gitkeep'
+    if (-not (Test-Path $gk)) { New-Item -ItemType File -Path $gk | Out-Null }
+  }
+  $gi = Join-Path $Raiz '.gitignore'
+  $c = if (Test-Path $gi) { Get-Content -LiteralPath $gi -Raw } else { '' }
+  if ($c -notmatch 'sandbox/\*') { Add-Content -LiteralPath $gi -Value "`n# maquinario - execucao descartavel e logs`nsandbox/*`n!sandbox/.gitkeep`nlogs/*`n!logs/.gitkeep" }
+  Write-Host "maquinario: estrutura de estado criada em $Raiz"
 }
 
 function Cmd-Registrar([string]$origem, [string]$descricao) {
@@ -268,6 +283,7 @@ function Cmd-Executar {
 
 $cmd = if ($args.Count -gt 0) { $args[0] } else { '' }
 switch ($cmd) {
+  'init'      { Cmd-Init }
   'registrar' { Cmd-Registrar $args[1] $args[2] }
   'listar'    { Cmd-Listar }
   'ver'       { Cmd-Ver $args[1] }

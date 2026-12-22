@@ -3,7 +3,10 @@
 set -euo pipefail
 shopt -s nullglob
 
-RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+_MAQDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RAIZ="${MAQUINARIO_RAIZ:-}"
+if [[ -z "$RAIZ" ]]; then RAIZ="$(git -C "$_MAQDIR" rev-parse --show-superproject-working-tree 2>/dev/null || true)"; fi
+if [[ -z "$RAIZ" ]]; then RAIZ="$(cd "$_MAQDIR/../.." && pwd)"; fi
 FILA="$RAIZ/fila"
 APROVACOES="$RAIZ/aprovacoes"
 RESULTADOS="$RAIZ/resultados"
@@ -23,6 +26,7 @@ uso() {
   cat <<'TXT'
 Uso: ./conector/maquinario.sh <comando>
 
+  init                                     cria pastas de estado + .gitignore
   registrar <arquivo.sh> "<descricao>"   cria um pedido de aprovacao
   listar                                  mostra a fila
   ver <id>                                mostra o script e o sha256
@@ -52,6 +56,24 @@ guardiao() {
 atualizar_status() {
   local tmp; tmp="$(mktemp)"
   jq --arg s "$2" '.status = $s' "$1" > "$tmp" && mv "$tmp" "$1"
+}
+
+cmd_init() {
+  local d
+  for d in fila aprovacoes resultados scripts sandbox logs; do
+    mkdir -p "$RAIZ/$d"
+    [[ -f "$RAIZ/$d/.gitkeep" ]] || touch "$RAIZ/$d/.gitkeep"
+  done
+  local gi="$RAIZ/.gitignore"
+  touch "$gi"
+  if ! grep -q '^sandbox/\*' "$gi" 2>/dev/null; then
+    echo '# maquinario - execucao descartavel e logs' >> "$gi"
+    echo 'sandbox/*' >> "$gi"
+    echo '!sandbox/.gitkeep' >> "$gi"
+    echo 'logs/*' >> "$gi"
+    echo '!logs/.gitkeep' >> "$gi"
+  fi
+  echo "maquinario: estrutura de estado criada em $RAIZ"
 }
 
 cmd_registrar() {
@@ -209,6 +231,7 @@ cmd_executar() {
 }
 
 case "${1:-}" in
+  init)      cmd_init ;;
   registrar) cmd_registrar "${2:-}" "${3:-}" ;;
   listar)    cmd_listar ;;
   ver)       cmd_ver "${2:-}" ;;
