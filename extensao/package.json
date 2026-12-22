@@ -1,0 +1,37 @@
+{
+  "name": "maquinario-binario",
+  "displayName": "Maquinário Binário",
+  "description": "Sidebar do Maquinário Binário: fila, aprovacao e execucao",
+  "version": "0.0.1",
+  "publisher": "maquinario-local",
+  "engines": { "vscode": "^1.85.0" },
+  "activationEvents": ["onView:maquinario.fila"],
+  "main": "./extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "maquinario", "title": "Maquinario", "icon": "$(beaker)" }
+      ]
+    },
+    "views": {
+      "maquinario": [
+        { "id": "maquinario.fila", "name": "Fila" }
+      ]
+    },
+    "commands": [
+      { "command": "maquinario.atualizar", "title": "Maquinario: Atualizar fila", "icon": "$(refresh)" },
+      { "command": "maquinario.executar", "title": "Maquinario: Executar aprovados", "icon": "$(play)" },
+      { "command": "maquinario.aprovar", "title": "Maquinario: Aprovar" },
+      { "command": "maquinario.enviarSelecao", "title": "Maquinario: Registrar selecao como pedido" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "maquinario.atualizar", "when": "view == maquinario.fila", "group": "navigation" },
+        { "command": "maquinario.executar", "when": "view == maquinario.fila", "group": "navigation" }
+      ],
+      "view/item/context": [
+        { "command": "maquinario.aprovar", "when": "view == maquinario.fila && viewItem == pendente" }
+      ]
+    }
+  }
+}

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conector Web — Maquinário Binário</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 system-ui, sans-serif; background: #101418; color: #e6edf3; }
+  header { display: flex; align-items: center; gap: .5rem; padding: .7rem 1rem; border-bottom: 1px solid #2a3038; }
+  header h1 { font-size: 1.05rem; margin: 0; flex: 1; }
+  button { font: inherit; color: inherit; background: #1c232b; border: 1px solid #2a3038; border-radius: .5rem; padding: .6rem .9rem; }
+  main { padding: 1rem; display: grid; gap: .8rem; }
+  .item { padding: .5rem .7rem; background: #161b22; border: 1px solid #2a3038; border-radius: .5rem; font-size: .85rem; margin-bottom: .4rem; }
+  .st { font-size: .72rem; padding: .1rem .4rem; border-radius: 1rem; background: #2a3038; margin-left: .4rem; }
+  textarea, #nova-descricao { width: 100%; font: 12px/1.35 ui-monospace, monospace; color: inherit; background: #0b0f14; border: 1px solid #2a3038; border-radius: .5rem; padding: .6rem; }
+  #nova-descricao { margin: .4rem 0; }
+  #term { height: 46vh; min-height: 280px; border: 1px solid #2a3038; border-radius: .5rem; padding: .4rem; background: #0b0f14; }
+  h2 { font-size: .85rem; color: #8b949e; margin: .6rem 0 .2rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🧰 Conector Web — Maquinário</h1>
+  <button id="btn-atualizar">↻ Atualizar fila</button>
+</header>
+<main>
+  <section>
+    <h2>FILA</h2>
+    <div id="fila"><p>(carregando…)</p></div>
+  </section>
+  <section>
+    <h2>ENVIAR SCRIPT</h2>
+    <textarea id="novo-script" rows="8" placeholder="cole o script aqui..."></textarea>
+    <input id="nova-descricao" placeholder="descricao do script">
+    <button id="btn-enviar">↥ Enviar para fila</button>
+  </section>
+  <section>
+    <button id="btn-executar">▶ Executar aprovados</button>
+  </section>
+  <div id="term"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
+<script>
+(() => {
+  'use strict';
+  let token = sessionStorage.getItem('conector.token') || '';
+  if (!token) { token = window.prompt('CONECTOR_TOKEN:') || ''; if (token) sessionStorage.setItem('conector.token', token); }
+  const authHeaders = { Authorization: 'Bearer ' + token };
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const term = new Terminal({ fontSize: 13, convertEol: true });
+  term.open(document.getElementById('term'));
+  term.writeln('conector web pronto. Clique em "Executar aprovados".');
+
+  async function carregarFila() {
+    const alvo = document.getElementById('fila');
+    try {
+      const r = await fetch('/api/fila', { headers: authHeaders });
+      const fila = await r.json();
+      if (!r.ok) throw new Error(fila.erro || ('HTTP ' + r.status));
+      if (!fila.length) { alvo.innerHTML = '<p>(fila vazia)</p>'; return; }
+      alvo.innerHTML = fila.map((f) =>
+        `<div class="item"><b>${esc(f.id)}</b><span class="st">${esc(f.status)}</span> — ${esc(f.descricao || '')}` +
+        (f.decisao ? ` <span class="st">${esc(f.decisao)}</span>` : '') + `</div>`
+      ).join('');
+    } catch (e) {
+      alvo.innerHTML = `<p style="color:#f85149">erro: ${esc(e.message)}</p>`;
+    }
+  }
+
+  let fluxo = null;
+  document.getElementById('btn-executar').onclick = () => {
+    if (fluxo) fluxo.close();
+    term.clear();
+    term.writeln('$ ./conector/maquinario.sh executar');
+    fluxo = new EventSource('/api/executar?token=' + encodeURIComponent(token));
+    fluxo.onmessage = (e) => term.write(JSON.parse(e.data));
+    fluxo.addEventListener('fim', (e) => {
+      let c = '?';
+      try { c = JSON.parse(e.data).codigo; } catch (erro) {}
+      term.writeln('\n[processo terminou — codigo ' + c + ']');
+      fluxo.close(); fluxo = null;
+      carregarFila();
+    });
+  };
+
+  document.getElementById('btn-atualizar').onclick = carregarFila;
+  carregarFila();
+})();
+</script>
+</body>
+</html>
