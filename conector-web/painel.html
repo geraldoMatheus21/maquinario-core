@@ -11,18 +11,24 @@
   header { display: flex; align-items: center; gap: .8rem; padding: .7rem 1rem; border-bottom: 1px solid #2a3038; }
   header h1 { margin: 0; font-size: 1.05rem; flex: 1; }
   a { color: #58a6ff; text-decoration: none; }
+  button { font: inherit; color: inherit; background: #1c232b; border: 1px solid #2a3038; border-radius: .4rem; padding: .35rem .6rem; cursor: pointer; }
   nav { display: flex; gap: .4rem; padding: .6rem 1rem; flex-wrap: wrap; border-bottom: 1px solid #2a3038; }
   .tab { font: inherit; color: inherit; background: #1c232b; border: 1px solid #2a3038; border-radius: .5rem; padding: .45rem .8rem; cursor: pointer; }
   .tab.ativa { background: #1f6f43; border-color: #2ea043; }
   .board { display: grid; grid-template-columns: repeat(4, minmax(200px, 1fr)); gap: .7rem; padding: 1rem; overflow-x: auto; }
   .col { background: #161b22; border: 1px solid #2a3038; border-radius: .6rem; padding: .5rem; min-height: 120px; }
   .col h2 { font-size: .8rem; text-transform: uppercase; color: #8b949e; margin: 0 0 .5rem; }
-  .card { background: #0b0f14; border: 1px solid #2a3038; border-radius: .5rem; padding: .5rem .6rem; margin-bottom: .5rem; }
+  .card { background: #0b0f14; border: 1px solid #2a3038; border-radius: .5rem; padding: .5rem .6rem; margin-bottom: .5rem; cursor: pointer; }
   .card b { display: block; font-size: .85rem; }
   .card small { display: block; color: #8b949e; }
   .cr { display: flex; gap: .3rem; margin-top: .4rem; }
-  .cr button { font: inherit; font-size: .72rem; padding: .15rem .4rem; color: inherit; background: #1c232b; border: 1px solid #2a3038; border-radius: .3rem; cursor: pointer; }
+  .cr button { font-size: .72rem; padding: .15rem .4rem; }
   #erro { color: #f85149; padding: 1rem; }
+  .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.6); align-items: center; justify-content: center; padding: 1rem; z-index: 10; }
+  .modal-box { background: #161b22; border: 1px solid #2a3038; border-radius: .6rem; padding: 1rem; width: 100%; max-width: 560px; }
+  .modal-box h3 { margin: 0 0 .5rem; font-size: .95rem; }
+  .modal-box textarea { width: 100%; font: 13px/1.4 ui-monospace, monospace; color: inherit; background: #0b0f14; border: 1px solid #2a3038; border-radius: .5rem; padding: .5rem; }
+  .modal-btns { display: flex; gap: .4rem; margin-top: .6rem; flex-wrap: wrap; }
 </style>
 </head>
 <body>
@@ -39,6 +45,20 @@
   <span id="addmsg" style="margin-left:.5rem;font-size:.85rem"></span>
 </section>
 <main id="board"><p style="padding:1rem">carregando…</p></main>
+
+<div id="modal" class="modal">
+  <div class="modal-box">
+    <h3 id="modal-titulo"></h3>
+    <textarea id="modal-desc" rows="6" placeholder="descricao da task..."></textarea>
+    <div class="modal-btns">
+      <button id="modal-salvar">Salvar</button>
+      <button id="modal-copiar">⧉ copiar titulo + descricao</button>
+      <button id="modal-remover">🗑 remover</button>
+      <button id="modal-fechar">Fechar</button>
+    </div>
+  </div>
+</div>
+
 <script>
 (() => {
   'use strict';
@@ -58,6 +78,8 @@
 
   let projetos = [];
   let atual = null;
+  let kanbanAtual = null;
+  let modalId = null;
 
   async function carregar() {
     try {
@@ -73,7 +95,7 @@
     for (const p of projetos) {
       const b = document.createElement('button');
       b.className = 'tab' + (p.slug === atual ? ' ativa' : '');
-      b.textContent = p.nome || p.slug;
+      b.textContent = (p.nome || p.slug) + (p.status === 'arquivado' ? ' (arquivado)' : '');
       if (p.cor) b.style.borderBottom = '3px solid ' + p.cor;
       b.onclick = () => abrir(p.slug);
       $('tabs').appendChild(b);
@@ -89,12 +111,37 @@
     } catch (e) { $('board').innerHTML = `<p id="erro">erro: ${esc(e.message)}</p>`; }
   }
 
-  let kanbanAtual = null;
-
   async function salvarKanban() {
     const r = await fetch('/api/kanban', { method: 'POST', headers: { 'Content-Type': 'application/json', ...auth }, body: JSON.stringify({ slug: atual, kanban: kanbanAtual }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.erro || ('HTTP ' + r.status));
+  }
+
+  function acharCard(id) {
+    if (!kanbanAtual) return null;
+    for (const nome of Object.keys(kanbanAtual.colunas)) {
+      const c = (kanbanAtual.colunas[nome] || []).find((x) => x.id === id);
+      if (c) return c;
+    }
+    return null;
+  }
+
+  function abrirModal(id) {
+    const c = acharCard(id); if (!c) return;
+    modalId = id;
+    $('modal-titulo').textContent = c.titulo || id;
+    $('modal-desc').value = c.descricao || '';
+    $('modal').style.display = 'flex';
+  }
+  function fecharModal() { modalId = null; $('modal').style.display = 'none'; }
+
+  function removerCard(id) {
+    for (const nome of Object.keys(kanbanAtual.colunas)) {
+      const arr = kanbanAtual.colunas[nome] || [];
+      const j = arr.findIndex((x) => x.id === id);
+      if (j >= 0) { arr.splice(j, 1); return true; }
+    }
+    return false;
   }
 
   function renderBoard(k) {
@@ -105,10 +152,14 @@
       const cards = cols[nome] || [];
       html += `<section class="col"><h2>${esc(nome)} (${cards.length})</h2>`;
       for (const c of cards) {
-        html += `<article class="card"><b>${esc(c.titulo || c.id || '')}</b>` +
+        html += `<article class="card" data-card="${esc(c.id)}">` +
+                `<b>${esc(c.titulo || c.id || '')}</b>` +
                 (c.descricao ? `<small>${esc(c.descricao)}</small>` : '') +
-                `<div class="cr"><button data-acao="avancar" data-id="${esc(c.id)}" data-col="${esc(nome)}">→</button> ` +
-                `<button data-acao="copiar" data-id="${esc(c.id)}">⧉ copiar</button></div></article>`;
+                `<div class="cr">` +
+                `<button data-acao="avancar" data-id="${esc(c.id)}" data-col="${esc(nome)}">→</button>` +
+                `<button data-acao="copiar" data-id="${esc(c.id)}">⧉ copiar</button>` +
+                `<button data-acao="remover" data-id="${esc(c.id)}">🗑 remover</button>` +
+                `</div></article>`;
       }
       html += '</section>';
     }
@@ -117,13 +168,15 @@
 
     $('board').onclick = async (ev) => {
       const b = ev.target.closest('button[data-acao]');
-      if (!b) return;
+      if (!b) {
+        const cardEl = ev.target.closest('[data-card]');
+        if (cardEl) abrirModal(cardEl.dataset.card);
+        return;
+      }
       const id = b.dataset.id;
 
       if (b.dataset.acao === 'copiar') {
-        let card = null;
-        for (const nome of Object.keys(cols)) { card = (cols[nome] || []).find((x) => x.id === id); if (card) break; }
-        if (!card) return;
+        const card = acharCard(id); if (!card) return;
         const texto = (card.titulo || '') + (card.descricao ? '\n\n' + card.descricao : '');
         try { await navigator.clipboard.writeText(texto); $('addmsg').textContent = 'task copiada: ' + (card.titulo || id); }
         catch (e) { $('addmsg').textContent = 'nao deu pra copiar: ' + e.message; }
@@ -142,6 +195,15 @@
         await salvarKanban();
         renderBoard(kanbanAtual);
         $('addmsg').textContent = 'task movida para ' + ordem[i + 1];
+        return;
+      }
+
+      if (b.dataset.acao === 'remover') {
+        if (!window.confirm('Remover a task ' + id + '?')) return;
+        removerCard(id);
+        await salvarKanban();
+        renderBoard(kanbanAtual);
+        $('addmsg').textContent = 'task removida: ' + id;
       }
     };
   }
@@ -188,6 +250,28 @@
     $('addmsg').textContent = r.ok ? 'projeto arquivado' : ('erro: ' + (j.erro || r.status));
     if (r.ok) await carregar();
   };
+
+  $('modal-salvar').onclick = async () => {
+    const c = acharCard(modalId); if (!c) return;
+    c.descricao = $('modal-desc').value;
+    await salvarKanban(); renderBoard(kanbanAtual); fecharModal();
+    $('addmsg').textContent = 'descricao salva: ' + (c.titulo || modalId);
+  };
+  $('modal-copiar').onclick = async () => {
+    const c = acharCard(modalId); if (!c) return;
+    const texto = (c.titulo || '') + '\n\n' + ($('modal-desc').value || '');
+    try { await navigator.clipboard.writeText(texto); $('addmsg').textContent = 'task copiada: ' + (c.titulo || modalId); }
+    catch (e) { $('addmsg').textContent = 'nao deu pra copiar: ' + e.message; }
+  };
+  $('modal-remover').onclick = async () => {
+    if (!modalId) return;
+    if (!window.confirm('Remover a task ' + modalId + '?')) return;
+    removerCard(modalId);
+    await salvarKanban(); renderBoard(kanbanAtual); fecharModal();
+    $('addmsg').textContent = 'task removida';
+  };
+  $('modal-fechar').onclick = fecharModal;
+  $('modal').onclick = (ev) => { if (ev.target === $('modal')) fecharModal(); };
 
   carregarRepos();
   carregar();

@@ -53,6 +53,19 @@ function lerFila() {
   });
 }
 
+function gitCommitPush(mensagem, caminhos) {
+  try {
+    spawnSync('git', ['-C', RAIZ, 'add', '--'].concat(caminhos || ['.']), { encoding: 'utf8' });
+    const st = spawnSync('git', ['-C', RAIZ, 'status', '--porcelain'], { encoding: 'utf8' });
+    if (!st.stdout.trim()) return { ok: true, nada: true };
+    const cm = spawnSync('git', ['-C', RAIZ, 'commit', '-m', mensagem], { encoding: 'utf8' });
+    if (cm.status !== 0) return { ok: false, erro: (cm.stderr || cm.stdout || '').trim() };
+    const ps = spawnSync('git', ['-C', RAIZ, 'push'], { encoding: 'utf8' });
+    if (ps.status !== 0) return { ok: false, erro: (ps.stderr || ps.stdout || '').trim() };
+    return { ok: true };
+  } catch (e) { return { ok: false, erro: e.message }; }
+}
+
 function responderJson(res, status, obj) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(obj));
@@ -111,7 +124,9 @@ async function receberEnvio(req, res) {
     fs.unlinkSync(tmp);
 
     if (r.status !== 0) return responderJson(res, 500, { erro: (r.stderr || r.stdout || 'falha ao registrar').trim() });
-    return responderJson(res, 200, { ok: true, saida: (r.stdout || '').trim() });
+    const saida = (r.stdout || '').trim();
+    const gc = gitCommitPush('pedido: ' + descricao, ['fila', 'scripts']);
+    return responderJson(res, 200, { ok: true, saida, commit: gc.ok ? 'ok' : gc.erro });
   } catch (e) {
     return responderJson(res, 400, { erro: e.message });
   }
@@ -143,7 +158,8 @@ async function salvarKanban(req, res) {
     if (!slug || !/^[a-z0-9_-]+$/i.test(slug)) return responderJson(res, 400, { erro: 'slug invalido' });
     if (!kanban || typeof kanban !== 'object' || !kanban.colunas) return responderJson(res, 400, { erro: 'kanban invalido' });
     fs.writeFileSync(path.join(RAIZ, 'oficina', 'kanban', slug + '.json'), JSON.stringify(kanban, null, 2) + '\n', 'utf8');
-    return responderJson(res, 200, { ok: true });
+    const gc = gitCommitPush('kanban: ' + slug, ['oficina']);
+    return responderJson(res, 200, { ok: true, commit: gc.ok ? 'ok' : gc.erro });
   } catch (e) { return responderJson(res, 400, { erro: e.message }); }
 }
 
@@ -156,7 +172,8 @@ async function arquivarProjeto(req, res) {
     if (!it) return responderJson(res, 404, { erro: 'projeto nao encontrado: ' + slug });
     it.status = arquivado ? 'arquivado' : 'ativo';
     fs.writeFileSync(p, JSON.stringify(arr, null, 2) + '\n', 'utf8');
-    return responderJson(res, 200, { ok: true });
+    const gc = gitCommitPush('projeto: ' + slug + (arquivado ? ' (arquivado)' : ' (ativo)'), ['oficina']);
+    return responderJson(res, 200, { ok: true, commit: gc.ok ? 'ok' : gc.erro });
   } catch (e) { return responderJson(res, 400, { erro: e.message }); }
 }
 
