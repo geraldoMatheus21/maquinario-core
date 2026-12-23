@@ -92,5 +92,29 @@
   carregarFila();
 })();
 </script>
+<script>
+/* btn-enviar-fix: handler do ENVIAR SCRIPT */
+(() => {
+  const btn = document.getElementById('btn-enviar');
+  if (!btn) return;
+  btn.onclick = async () => {
+    const script = document.getElementById('novo-script').value;
+    const descricao = document.getElementById('nova-descricao').value.trim();
+    if (!script.trim() || !descricao) { alert('preencha script e descricao'); return; }
+    btn.disabled = true; btn.textContent = 'Enviando...';
+    try {
+      const r = await fetch('/api/enviar', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (sessionStorage.getItem('conector.token') || '') }, body: JSON.stringify({ descricao, script }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.erro || ('HTTP ' + r.status));
+      document.getElementById('novo-script').value = '';
+      document.getElementById('nova-descricao').value = '';
+      alert('pedido criado: ' + (j.saida || '') + (j.commit ? ' (commit: ' + j.commit + ')' : ''));
+      location.reload();
+    } catch (e) { alert('erro: ' + e.message); }
+    finally { btn.disabled = false; btn.textContent = '↥ Enviar para fila'; }
+  };
+})();
+</script>
+
 </body>
 </html>

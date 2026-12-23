@@ -79,7 +79,7 @@ function streamExecutar(req, res) {
   });
   res.write(': conectado\n\n');
 
-  const filho = spawn('bash', [path.join(RAIZ, 'conector', 'maquinario.sh'), 'executar'], { cwd: RAIZ });
+  const filho = spawn('bash', [path.join(RAIZ, '.maquinario', 'conector', 'maquinario.sh'), 'executar'], { cwd: RAIZ });
   let pendente = '';
 
   const enviar = (pedaco) => {
@@ -120,7 +120,7 @@ async function receberEnvio(req, res) {
     fs.mkdirSync(path.join(RAIZ, 'sandbox'), { recursive: true });
     fs.writeFileSync(tmp, script, 'utf8');
 
-    const r = spawnSync('bash', [path.join(RAIZ, 'conector', 'maquinario.sh'), 'registrar', tmp, descricao], { cwd: RAIZ, encoding: 'utf8' });
+    const r = spawnSync('bash', [path.join(RAIZ, '.maquinario', 'conector', 'maquinario.sh'), 'registrar', tmp, descricao], { cwd: RAIZ, encoding: 'utf8' });
     fs.unlinkSync(tmp);
 
     if (r.status !== 0) return responderJson(res, 500, { erro: (r.stderr || r.stdout || 'falha ao registrar').trim() });
