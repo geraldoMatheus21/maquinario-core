@@ -19,7 +19,9 @@
   .col h2 { font-size: .8rem; text-transform: uppercase; color: #8b949e; margin: 0 0 .5rem; }
   .card { background: #0b0f14; border: 1px solid #2a3038; border-radius: .5rem; padding: .5rem .6rem; margin-bottom: .5rem; }
   .card b { display: block; font-size: .85rem; }
-  .card small { color: #8b949e; }
+  .card small { display: block; color: #8b949e; }
+  .cr { display: flex; gap: .3rem; margin-top: .4rem; }
+  .cr button { font: inherit; font-size: .72rem; padding: .15rem .4rem; color: inherit; background: #1c232b; border: 1px solid #2a3038; border-radius: .3rem; cursor: pointer; }
   #erro { color: #f85149; padding: 1rem; }
 </style>
 </head>
@@ -29,6 +31,13 @@
   <a href="/">← Fila</a>
 </header>
 <nav id="tabs"></nav>
+<section style="padding:.6rem 1rem;border-bottom:1px solid #2a3038">
+  <select id="repo-sel"><option value="">— escolha um repositorio —</option></select>
+  <button id="btn-add">＋ Adicionar projeto</button>
+  <button id="btn-nova">＋ Nova tarefa</button>
+  <button id="btn-arquivar">🗄 Arquivar projeto</button>
+  <span id="addmsg" style="margin-left:.5rem;font-size:.85rem"></span>
+</section>
 <main id="board"><p style="padding:1rem">carregando…</p></main>
 <script>
 (() => {
@@ -80,7 +89,16 @@
     } catch (e) { $('board').innerHTML = `<p id="erro">erro: ${esc(e.message)}</p>`; }
   }
 
+  let kanbanAtual = null;
+
+  async function salvarKanban() {
+    const r = await fetch('/api/kanban', { method: 'POST', headers: { 'Content-Type': 'application/json', ...auth }, body: JSON.stringify({ slug: atual, kanban: kanbanAtual }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.erro || ('HTTP ' + r.status));
+  }
+
   function renderBoard(k) {
+    kanbanAtual = k;
     const cols = (k && k.colunas) || {};
     let html = '<div class="board">';
     for (const nome of Object.keys(cols)) {
@@ -88,14 +106,90 @@
       html += `<section class="col"><h2>${esc(nome)} (${cards.length})</h2>`;
       for (const c of cards) {
         html += `<article class="card"><b>${esc(c.titulo || c.id || '')}</b>` +
-                (c.descricao ? `<small>${esc(c.descricao)}</small>` : '') + `</article>`;
+                (c.descricao ? `<small>${esc(c.descricao)}</small>` : '') +
+                `<div class="cr"><button data-acao="avancar" data-id="${esc(c.id)}" data-col="${esc(nome)}">→</button> ` +
+                `<button data-acao="copiar" data-id="${esc(c.id)}">⧉ copiar</button></div></article>`;
       }
       html += '</section>';
     }
     html += '</div>';
     $('board').innerHTML = html;
+
+    $('board').onclick = async (ev) => {
+      const b = ev.target.closest('button[data-acao]');
+      if (!b) return;
+      const id = b.dataset.id;
+
+      if (b.dataset.acao === 'copiar') {
+        let card = null;
+        for (const nome of Object.keys(cols)) { card = (cols[nome] || []).find((x) => x.id === id); if (card) break; }
+        if (!card) return;
+        const texto = (card.titulo || '') + (card.descricao ? '\n\n' + card.descricao : '');
+        try { await navigator.clipboard.writeText(texto); $('addmsg').textContent = 'task copiada: ' + (card.titulo || id); }
+        catch (e) { $('addmsg').textContent = 'nao deu pra copiar: ' + e.message; }
+        return;
+      }
+
+      if (b.dataset.acao === 'avancar') {
+        const ordem = Object.keys(kanbanAtual.colunas);
+        const i = ordem.indexOf(b.dataset.col);
+        if (i < 0 || i >= ordem.length - 1) return;
+        const arr = kanbanAtual.colunas[ordem[i]];
+        const j = arr.findIndex((x) => x.id === id);
+        if (j < 0) return;
+        const card = arr.splice(j, 1)[0];
+        kanbanAtual.colunas[ordem[i + 1]].push(card);
+        await salvarKanban();
+        renderBoard(kanbanAtual);
+        $('addmsg').textContent = 'task movida para ' + ordem[i + 1];
+      }
+    };
   }
 
+  async function carregarRepos() {
+    const sel = $('repo-sel');
+    try {
+      const rs = await api('/api/gh/repos');
+      sel.innerHTML = '<option value="">— escolha um repositorio —</option>' +
+        rs.map((r) => `<option value="${esc(r.nameWithOwner)}">${esc(r.nameWithOwner)}${r.isPrivate ? ' (priv)' : ''}</option>`).join('');
+    } catch (e) { $('addmsg').textContent = 'erro: ' + e.message; }
+  }
+
+  $('btn-add').onclick = async () => {
+    const repo = $('repo-sel').value;
+    if (!repo) return;
+    $('addmsg').textContent = 'adicionando ' + repo + '... (pode demorar)';
+    try {
+      const r = await fetch('/api/projetos/adicionar', { method: 'POST', headers: { 'Content-Type': 'application/json', ...auth }, body: JSON.stringify({ repo }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.erro || ('HTTP ' + r.status));
+      $('addmsg').textContent = 'ok: ' + (j.saida || repo);
+      await carregar();
+    } catch (e) { $('addmsg').textContent = 'erro: ' + e.message; }
+  };
+
+  $('btn-nova').onclick = async () => {
+    if (!atual || !kanbanAtual) return;
+    const titulo = window.prompt('Titulo da tarefa:');
+    if (!titulo) return;
+    const descricao = window.prompt('Descricao (opcional):') || '';
+    if (!kanbanAtual.colunas.backlog) kanbanAtual.colunas.backlog = [];
+    kanbanAtual.colunas.backlog.push({ id: 'k-' + Date.now().toString(36), titulo, descricao, pedido: null });
+    await salvarKanban();
+    renderBoard(kanbanAtual);
+    $('addmsg').textContent = 'tarefa criada em backlog';
+  };
+
+  $('btn-arquivar').onclick = async () => {
+    if (!atual) return;
+    if (!window.confirm('Arquivar o projeto ' + atual + '?')) return;
+    const r = await fetch('/api/projetos/arquivar', { method: 'POST', headers: { 'Content-Type': 'application/json', ...auth }, body: JSON.stringify({ slug: atual, arquivado: true }) });
+    const j = await r.json().catch(() => ({}));
+    $('addmsg').textContent = r.ok ? 'projeto arquivado' : ('erro: ' + (j.erro || r.status));
+    if (r.ok) await carregar();
+  };
+
+  carregarRepos();
   carregar();
 })();
 </script>

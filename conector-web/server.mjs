@@ -117,6 +117,49 @@ async function receberEnvio(req, res) {
   }
 }
 
+function ghRepoListar() {
+  const env = Object.assign({}, process.env);
+  delete env.GITHUB_TOKEN;
+  delete env.GH_TOKEN;
+  const out = execFileSync('gh', ['repo', 'list', '--limit', '200', '--json', 'nameWithOwner,description,isPrivate'], { encoding: 'utf8', env });
+  return JSON.parse(out);
+}
+
+async function receberProjeto(req, res) {
+  try {
+    const { repo } = JSON.parse(await lerCorpo(req));
+    if (!repo || repo.split('/').length !== 2) return responderJson(res, 400, { erro: 'repo invalido - use owner/repo' });
+    const r = spawnSync('bash', [path.join(RAIZ, 'oficina', 'adicionar.sh'), repo], { cwd: RAIZ, encoding: 'utf8' });
+    if (r.status !== 0) return responderJson(res, 500, { erro: (r.stderr || r.stdout || 'falha ao adicionar').trim() });
+    return responderJson(res, 200, { ok: true, saida: (r.stdout || '').trim() });
+  } catch (e) {
+    return responderJson(res, 400, { erro: e.message });
+  }
+}
+
+async function salvarKanban(req, res) {
+  try {
+    const { slug, kanban } = JSON.parse(await lerCorpo(req));
+    if (!slug || !/^[a-z0-9_-]+$/i.test(slug)) return responderJson(res, 400, { erro: 'slug invalido' });
+    if (!kanban || typeof kanban !== 'object' || !kanban.colunas) return responderJson(res, 400, { erro: 'kanban invalido' });
+    fs.writeFileSync(path.join(RAIZ, 'oficina', 'kanban', slug + '.json'), JSON.stringify(kanban, null, 2) + '\n', 'utf8');
+    return responderJson(res, 200, { ok: true });
+  } catch (e) { return responderJson(res, 400, { erro: e.message }); }
+}
+
+async function arquivarProjeto(req, res) {
+  try {
+    const { slug, arquivado } = JSON.parse(await lerCorpo(req));
+    const p = path.join(RAIZ, 'oficina', 'projetos.json');
+    const arr = JSON.parse(fs.readFileSync(p, 'utf8'));
+    const it = arr.find((x) => x.slug === slug);
+    if (!it) return responderJson(res, 404, { erro: 'projeto nao encontrado: ' + slug });
+    it.status = arquivado ? 'arquivado' : 'ativo';
+    fs.writeFileSync(p, JSON.stringify(arr, null, 2) + '\n', 'utf8');
+    return responderJson(res, 200, { ok: true });
+  } catch (e) { return responderJson(res, 400, { erro: e.message }); }
+}
+
 const servidor = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname.startsWith('/api/') && !autorizado(req, url)) {
@@ -156,6 +199,19 @@ const servidor = http.createServer((req, res) => {
     } catch (e) {
       return responderJson(res, 404, { erro: 'kanban nao encontrado: ' + slug });
     }
+  }
+  if (req.method === 'GET' && url.pathname === '/api/gh/repos') {
+    try { return responderJson(res, 200, ghRepoListar()); }
+    catch (e) { return responderJson(res, 500, { erro: 'gh repo list: ' + (e.stderr || e.message) }); }
+  }
+  if (req.method === 'POST' && url.pathname === '/api/projetos/adicionar') {
+    return receberProjeto(req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/kanban') {
+    return salvarKanban(req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/projetos/arquivar') {
+    return arquivarProjeto(req, res);
   }
   responderJson(res, 404, { erro: 'rota nao encontrada' });
 });
