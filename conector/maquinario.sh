@@ -184,8 +184,8 @@ executar_um() {
 
   jq -n --arg id "$id" --argjson rc "$rc" --argjson dur "$dur" \
         --arg inicio "$(date -d "@$(( inicio_ms / 1000 ))" '+%Y-%m-%dT%H:%M:%S%z')" --arg fim "$(agora)" \
-        --arg log "logs/$id.log" \
-        '{id:$id, codigo_saida:$rc, duracao_ms:$dur, inicio:$inicio, fim:$fim, log:$log}' \
+        --arg log "logs/$id.log" --arg saida "$(tail -c 2000 "$log")" \
+        '{id:$id, codigo_saida:$rc, duracao_ms:$dur, inicio:$inicio, fim:$fim, log:$log, saida:$saida}' \
         > "$RESULTADOS/$id.json"
 
   if [[ $rc -eq 0 ]]; then atualizar_status "$fjson" "concluido"; else atualizar_status "$fjson" "falhou"; fi
