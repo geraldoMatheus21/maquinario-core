@@ -138,6 +138,25 @@ const servidor = http.createServer((req, res) => {
   if (req.method === 'POST' && url.pathname === '/api/enviar') {
     return receberEnvio(req, res);
   }
+  if (req.method === 'GET' && url.pathname === '/painel') {
+    const html = fs.readFileSync(path.join(__dirname, 'painel.html'));
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    return res.end(html);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/projetos') {
+    let dados = [];
+    try { dados = JSON.parse(fs.readFileSync(path.join(RAIZ, 'oficina', 'projetos.json'), 'utf8')); } catch {}
+    return responderJson(res, 200, dados);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/kanban') {
+    const slug = url.searchParams.get('p') || '';
+    if (!/^[a-z0-9_-]+$/i.test(slug)) return responderJson(res, 400, { erro: 'slug invalido' });
+    try {
+      return responderJson(res, 200, JSON.parse(fs.readFileSync(path.join(RAIZ, 'oficina', 'kanban', slug + '.json'), 'utf8')));
+    } catch (e) {
+      return responderJson(res, 404, { erro: 'kanban nao encontrado: ' + slug });
+    }
+  }
   responderJson(res, 404, { erro: 'rota nao encontrada' });
 });
 
