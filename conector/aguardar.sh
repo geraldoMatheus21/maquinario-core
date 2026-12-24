@@ -12,6 +12,6 @@ echo "[aguardar] vigia iniciado — intervalo ${INTERVALO}s (Ctrl+C para sair)"
 
 while true; do
   git -C "$RAIZ" pull --ff-only --quiet >/dev/null 2>&1 || true
-  ( cd "$RAIZ" && ./conector/maquinario.sh executar ) 2>&1 || true
+  ( cd "$RAIZ" && if [[ -x .maquinario/conector/maquinario.sh ]]; then .maquinario/conector/maquinario.sh executar; else ./conector/maquinario.sh executar; fi ) 2>&1 || true
   sleep "$INTERVALO"
 done
